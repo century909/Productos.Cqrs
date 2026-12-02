@@ -1,0 +1,80 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: api-db
+type: Opaque
+stringData:
+  # ASP.NET Core mapea "ConnectionStrings__BootcampDb" a ConnectionStrings:BootcampDb.
+  ConnectionStrings__BootcampDb: "Host=postgres;Port=5432;Database=bootcamp_db;Username=bootcamp_user;Password=REDACTED"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: productos-api
+  labels:
+    app: productos-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: productos-api
+  template:
+    metadata:
+      labels:
+        app: productos-api
+    spec:
+      containers:
+        - name: api
+          # Imagen local cargada en el nodo de minikube (ver k8s/deploy.ps1).
+          image: centu909/bootcamp-clt-api:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Development expone /scalar y /openapi. Cambia a Production si no los quieres.
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Development
+          envFrom:
+            - secretRef:
+                name: api-db
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            failureThreshold: 30
+            periodSeconds: 2
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: productos-api
+  labels:
+    app: productos-api
+spec:
+  type: ClusterIP
+  selector:
+    app: productos-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

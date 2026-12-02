@@ -232,3 +232,64 @@ Puedes probar todos los escenarios (casos exitosos y de error) directamente desd
 | `404 Not Found` | `NotFoundException` | Producto inexistente para el `id` solicitado. |
 | `422 Unprocessable Entity` | `DomainException` | Violación de invariante en el agregado `Producto` (por ejemplo, intentar descontar más stock del disponible dejando saldo negativo). |
 | `500 Internal Server Error` | Cualquier otra excepción | Errores no controlados (registrados en log). |
+
+---
+
+## Despliegue en Kubernetes (minikube)
+
+Los manifiestos están en [`k8s/`](k8s/) y despliegan dos componentes en el namespace `productos-cqrs`:
+
+- **`postgres`**: PostgreSQL 16 con PVC de 1 Gi. La tabla `public.products` se crea sola la primera vez mediante un `ConfigMap` montado en `/docker-entrypoint-initdb.d`.
+- **`productos-api`**: la API (imagen local `centu909/bootcamp-clt-api:1.0`), con `startup/readiness/liveness` probes apuntando a `GET /health` y la cadena de conexión inyectada por Secret (`ConnectionStrings__BootcampDb`).
+
+### Requisitos
+
+- Clúster de minikube en ejecución (`kubectl get nodes` → `Ready`).
+- Docker para construir la imagen.
+
+### Desplegar
+
+```powershell
+./k8s/deploy.ps1
+```
+
+El script hace `docker build`, carga la imagen en el nodo de minikube y aplica `kubectl apply -k k8s`. Si ya construiste la imagen, podés saltar el build:
+
+```powershell
+./k8s/deploy.ps1 -SkipBuild
+```
+
+Equivalente manual (útil si preferís el CLI de minikube):
+
+```bash
+docker build -t centu909/bootcamp-clt-api:1.0 .
+minikube image load centu909/bootcamp-clt-api:1.0   # alternativa a docker save + ctr import
+kubectl apply -k k8s
+```
+
+> `imagePullPolicy: IfNotPresent` + un tag fijo (`1.0`) hacen que el pod use la imagen cargada localmente. Si reconstruís con el mismo tag, reiniciá el deployment: `kubectl -n productos-cqrs rollout restart deploy/productos-api`.
+
+### Acceder a la API
+
+El `Service` es `ClusterIP`; para exponerlo en tu máquina:
+
+```bash
+kubectl -n productos-cqrs port-forward svc/productos-api 8080:80
+```
+
+- API: `http://localhost:8080/api/productos`
+- Scalar: `http://localhost:8080/scalar`
+- Health: `http://localhost:8080/health`
+
+### Operación
+
+```bash
+kubectl -n productos-cqrs get pods,svc
+kubectl -n productos-cqrs logs deploy/productos-api -f
+kubectl -n productos-cqrs describe pod -l app=productos-api
+```
+
+Para borrar todo: `kubectl delete namespace productos-cqrs`.
+
+> Los Secrets usan `stringData` en texto plano y credenciales de ejemplo. Para un entorno real usá Sealed Secrets / External Secrets y cambiá `ASPNETCORE_ENVIRONMENT` a `Production`.
+
