@@ -1,9 +1,9 @@
-using System.Text.Json.Serialization;
 using Productos.Cqrs.Api.Endpoints;
 using Productos.Cqrs.Api.ExceptionHandling;
 using Productos.Cqrs.Application;
 using Productos.Cqrs.Infrastructure;
 using Scalar.AspNetCore;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,6 +11,7 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddHealthChecks();
 
 // Composition Root
 builder.Services.AddApplication();
@@ -32,5 +33,6 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapProductosEndpoints();
+app.MapHealthChecks("/health");
 
 app.Run();
