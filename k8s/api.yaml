@@ -33,11 +33,11 @@ spec:
           ports:
             - name: http
               containerPort: 8080
-          env:
-            # Development expone /scalar y /openapi. Cambia a Production si no los quieres.
-            - name: ASPNETCORE_ENVIRONMENT
-              value: Development
           envFrom:
+            # Environment, puertos y niveles de log (ver k8s/configmap.yaml).
+            - configMapRef:
+                name: bootcamp-api-config
+            # Cadena de conexión a PostgreSQL (Secret api-db).
             - secretRef:
                 name: api-db
           startupProbe:

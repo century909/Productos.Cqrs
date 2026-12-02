@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bootcamp-api-config
+  labels:
+    app.kubernetes.io/name: bootcamp-api
+data:
+  # Debe coincidir con el containerPort "http" del Deployment (8080).
+  ASPNETCORE_ENVIRONMENT: Development
+  ASPNETCORE_HTTP_PORTS: "8080"
+  Logging__LogLevel__Default: Information
+  Logging__LogLevel__Microsoft.AspNetCore: Warning
