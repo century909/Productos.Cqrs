@@ -5,5 +5,4 @@ namespace: productos-cqrs
 
 resources:
   - namespace.yaml
-  - postgres.yaml
   - api.yaml

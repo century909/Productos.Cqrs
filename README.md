@@ -237,15 +237,20 @@ Puedes probar todos los escenarios (casos exitosos y de error) directamente desd
 
 ## Despliegue en Kubernetes (minikube)
 
-Los manifiestos están en [`k8s/`](k8s/) y despliegan dos componentes en el namespace `productos-cqrs`:
+Los manifiestos están en [`k8s/`](k8s/) y despliegan la API en el namespace `productos-cqrs`.
 
-- **`postgres`**: PostgreSQL 16 con PVC de 1 Gi. La tabla `public.products` se crea sola la primera vez mediante un `ConfigMap` montado en `/docker-entrypoint-initdb.d`.
 - **`productos-api`**: la API (imagen local `centu909/bootcamp-clt-api:1.0`), con `startup/readiness/liveness` probes apuntando a `GET /health` y la cadena de conexión inyectada por Secret (`ConnectionStrings__BootcampDb`).
+- **PostgreSQL local**: se accede como `host.minikube.internal:5432` (el host visto desde el clúster).
+
+> `host.minikube.internal` es la dirección con la que los pods alcanzan la PC anfitriona bajo minikube + Docker Desktop. El tráfico llega a PostgreSQL como `127.0.0.1`, por lo que alcanza con las reglas `host ... 127.0.0.1/32` de `pg_hba.conf`.
 
 ### Requisitos
 
 - Clúster de minikube en ejecución (`kubectl get nodes` → `Ready`).
-- Docker para construir la imagen.
+- Docker Desktop en ejecución (para construir/cargar la imagen).
+- **PostgreSQL local** escuchando en `localhost:5432`, con la base `bootcamp_db`, el usuario `bootcamp_user` y la tabla `public.products` (esquema de la sección [Requisitos previos](#requisitos-previos-y-base-de-datos)).
+
+Si tu PostgreSQL local usa otro usuario, contraseña o base, ajustá el Secret en [`k8s/api.yaml`](k8s/api.yaml).
 
 ### Desplegar
 
@@ -253,7 +258,7 @@ Los manifiestos están en [`k8s/`](k8s/) y despliegan dos componentes en el name
 ./k8s/deploy.ps1
 ```
 
-El script hace `docker build`, carga la imagen en el nodo de minikube y aplica `kubectl apply -k k8s`. Si ya construiste la imagen, podés saltar el build:
+El script verifica que haya un PostgreSQL escuchando en `localhost:5432`, hace `docker build`, carga la imagen en el nodo de minikube y aplica `kubectl apply -k k8s`. Si ya construiste la imagen, podés saltar el build:
 
 ```powershell
 ./k8s/deploy.ps1 -SkipBuild
@@ -268,6 +273,8 @@ kubectl apply -k k8s
 ```
 
 > `imagePullPolicy: IfNotPresent` + un tag fijo (`1.0`) hacen que el pod use la imagen cargada localmente. Si reconstruís con el mismo tag, reiniciá el deployment: `kubectl -n productos-cqrs rollout restart deploy/productos-api`.
+
+> Si venís de la versión anterior que desplegaba PostgreSQL en el clúster, borrá esos recursos una sola vez: `kubectl -n productos-cqrs delete deploy/postgres svc/postgres pvc/postgres-data cm/postgres-initdb secret/postgres-credentials`. El PVC contiene datos viejos que ya no se usan.
 
 ### Acceder a la API
 
@@ -289,7 +296,7 @@ kubectl -n productos-cqrs logs deploy/productos-api -f
 kubectl -n productos-cqrs describe pod -l app=productos-api
 ```
 
-Para borrar todo: `kubectl delete namespace productos-cqrs`.
+Para borrar el despliegue: `kubectl delete namespace productos-cqrs`. El PostgreSQL y los datos locales **no se tocan**.
 
 > Los Secrets usan `stringData` en texto plano y credenciales de ejemplo. Para un entorno real usá Sealed Secrets / External Secrets y cambiá `ASPNETCORE_ENVIRONMENT` a `Production`.
 

@@ -5,7 +5,9 @@ metadata:
 type: Opaque
 stringData:
   # ASP.NET Core mapea "ConnectionStrings__BootcampDb" a ConnectionStrings:BootcampDb.
-  ConnectionStrings__BootcampDb: "Host=postgres;Port=5432;Database=bootcamp_db;Username=bootcamp_user;Password=REDACTED"
+  # La base corre en la PC (PostgreSQL local); host.minikube.internal es el host
+  # visto desde el cluster, no un PostgreSQL desplegado dentro de minikube.
+  ConnectionStrings__BootcampDb: "Host=host.minikube.internal;Port=5432;Database=bootcamp_db;Username=bootcamp_user;Password=REDACTED"
 ---
 apiVersion: apps/v1
 kind: Deployment

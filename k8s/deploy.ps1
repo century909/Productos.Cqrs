@@ -1,5 +1,6 @@
 # Build de la imagen, carga en el nodo de minikube y despliegue de los manifiestos.
 # No requiere el CLI de minikube: usa `ctr` dentro del contenedor del nodo.
+# La base de datos NO se despliega en el cluster: se usa el PostgreSQL local de la PC.
 #
 # Uso:  ./k8s/deploy.ps1            (build + deploy)
 #       ./k8s/deploy.ps1 -SkipBuild (solo redeploy de manifiestos)
@@ -13,6 +14,11 @@ $Image    = 'centu909/bootcamp-clt-api:1.0'
 $Node     = 'minikube'
 $Namespace = 'productos-cqrs'
 $Tar      = Join-Path $env:TEMP 'bootcamp-clt-api.tar'
+
+Write-Host '==> Verificando PostgreSQL local (localhost:5432)' -ForegroundColor Cyan
+if (-not (Test-NetConnection -ComputerName localhost -Port 5432 -InformationLevel Quiet)) {
+    throw 'No hay un PostgreSQL escuchando en localhost:5432. Iniciá el servicio local antes de desplegar.'
+}
 
 if (-not $SkipBuild) {
     Write-Host "==> Construyendo imagen $Image" -ForegroundColor Cyan
@@ -38,8 +44,12 @@ Write-Host '==> Aplicando manifiestos' -ForegroundColor Cyan
 kubectl apply -k k8s
 if ($LASTEXITCODE -ne 0) { throw 'kubectl apply fallo' }
 
-Write-Host '==> Esperando rollout de PostgreSQL' -ForegroundColor Cyan
-kubectl -n $Namespace rollout status deploy/postgres --timeout=180s
+# Los cambios en un Secret no reinician el pod por si solos; forzamos el rollout
+# para que `envFrom` tome la cadena de conexión actualizada.
+Write-Host '==> Reiniciando la API para aplicar el Secret' -ForegroundColor Cyan
+kubectl -n $Namespace rollout restart deploy/productos-api
+if ($LASTEXITCODE -ne 0) { throw 'kubectl rollout restart fallo' }
+
 Write-Host '==> Esperando rollout de la API' -ForegroundColor Cyan
 kubectl -n $Namespace rollout status deploy/productos-api --timeout=180s
 
