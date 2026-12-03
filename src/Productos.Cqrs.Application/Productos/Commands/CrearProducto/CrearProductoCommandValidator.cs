@@ -1,4 +1,5 @@
 using FluentValidation;
+using Productos.Cqrs.Application.Common;
 using Productos.Cqrs.Domain.Productos;
 
 namespace Productos.Cqrs.Application.Productos.Commands.CrearProducto;
@@ -10,7 +11,7 @@ namespace Productos.Cqrs.Application.Productos.Commands.CrearProducto;
 /// </summary>
 internal sealed class CrearProductoCommandValidator : AbstractValidator<CrearProductoCommand>
 {
-    public CrearProductoCommandValidator(IProductoRepository repository)
+    public CrearProductoCommandValidator(IProductoRepository repository, ProductSettings productSettings)
     {
         RuleFor(x => x.Nombre)
             .NotEmpty().WithMessage("El nombre es obligatorio.")
@@ -25,6 +26,8 @@ internal sealed class CrearProductoCommandValidator : AbstractValidator<CrearPro
             .LessThanOrEqualTo(Producto.PrecioMaximo)
             .PrecisionScale(18, 2, ignoreTrailingZeros: false);
 
-        RuleFor(x => x.StockInicial).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.StockInicial)
+            .GreaterThanOrEqualTo(productSettings.MinimumStock)
+            .WithMessage($"El stock inicial debe ser mayor o igual al stock minimo permitido ({productSettings.MinimumStock}).");
     }
 }

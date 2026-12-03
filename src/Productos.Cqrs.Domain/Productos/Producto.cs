@@ -66,12 +66,14 @@ public sealed class Producto : Entity
     }
 
     /// <summary>Cantidad firmada: positiva registra una entrada, negativa una salida.</summary>
-    public void AjustarStock(int cantidad, DateTimeOffset ahora)
+    public void AjustarStock(int cantidad, DateTimeOffset ahora, int stockMinimo = 0)
     {
         if (cantidad == 0)
             throw new DomainException("La cantidad del ajuste no puede ser cero.");
         if (Stock + cantidad < 0)
             throw new DomainException("Stock insuficiente para registrar la salida.");
+        if (cantidad < 0 && Stock + cantidad < stockMinimo)
+            throw new DomainException($"El stock resultante no puede ser menor al stock minimo permitido ({stockMinimo}).");
 
         Stock += cantidad;
         FechaActualizacion = ahora;

@@ -17,7 +17,9 @@ param(
     [string]$DbUser = 'bootcamp_user'
 )
 
-$ErrorActionPreference = 'Stop'
+# Docker y kubectl escriben progreso por stderr; con 'Stop' PowerShell aborta
+# aunque el comando termine bien. Cada comando nativo valida $LASTEXITCODE.
+$ErrorActionPreference = 'Continue'
 
 $Image    = 'centu909/bootcamp-clt-api:1.0'
 $Node     = 'minikube'
@@ -40,7 +42,8 @@ if (-not (Test-NetConnection -ComputerName localhost -Port $DbPort -InformationL
 
 if (-not $SkipBuild) {
     Write-Host "==> Construyendo imagen $Image" -ForegroundColor Cyan
-    docker build -t $Image .
+    # cmd /c evita que PowerShell trate el progreso de Docker (stderr) como error.
+    cmd /c "docker build -t $Image . 2>&1"
     if ($LASTEXITCODE -ne 0) { throw 'docker build fallo' }
 
     Write-Host '==> Exportando y cargando la imagen en el nodo de minikube' -ForegroundColor Cyan

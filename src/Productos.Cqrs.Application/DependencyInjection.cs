@@ -2,14 +2,24 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Productos.Cqrs.Application.Abstractions.Messaging;
 using Productos.Cqrs.Application.Behaviors;
+using Productos.Cqrs.Application.Common;
 using Productos.Cqrs.Application.Messaging;
 
 namespace Productos.Cqrs.Application;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddApplication(this IServiceCollection services)
+    public static IServiceCollection AddApplication(
+        this IServiceCollection services,
+        ProductSettings? productSettings = null)
     {
+        var settings = productSettings ?? new ProductSettings();
+        if (settings.MinimumStock < 0)
+            throw new InvalidOperationException(
+                $"El valor de '{ProductSettings.SectionName}:MinimumStock' no puede ser negativo.");
+
+        services.AddSingleton(settings);
+
         var assembly = typeof(DependencyInjection).Assembly;
 
         services.AddScoped<ISender, Sender>();
