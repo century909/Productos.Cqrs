@@ -1,14 +1,9 @@
-apiVersion: v1
-kind: Secret
-metadata:
-  name: api-db
-type: Opaque
-stringData:
-  # ASP.NET Core mapea "ConnectionStrings__BootcampDb" a ConnectionStrings:BootcampDb.
-  # La base corre en la PC (PostgreSQL local); host.minikube.internal es el host
-  # visto desde el cluster, no un PostgreSQL desplegado dentro de minikube.
-  ConnectionStrings__BootcampDb: "Host=host.minikube.internal;Port=5432;Database=bootcamp_db;Username=bootcamp_user;Password=REDACTED"
----
+# El Secret "api-db" NO se versiona en este repo.
+# Lo crea/actualiza k8s/deploy.ps1 a partir de la variable de entorno
+# BOOTCAMP_DB_PASSWORD (o de un prompt seguro si no está definida).
+# Clave esperada por el Deployment: ConnectionStrings__BootcampDb
+# (ASP.NET Core la mapea a ConnectionStrings:BootcampDb).
+
 apiVersion: apps/v1
 kind: Deployment
 metadata:

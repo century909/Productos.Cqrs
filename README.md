@@ -141,7 +141,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_products_name_lower
 
 ### 1. Configurar la cadena de conexión
 
-La API lee `ConnectionStrings:BootcampDb` desde `appsettings.json` (o desde `appsettings.Development.json` / *User Secrets*, ignorados en `.gitignore`).
+La API lee `ConnectionStrings:BootcampDb` desde `appsettings.json` (o desde `appsettings.Development.json` / *User Secrets*). `appsettings.Development.json` está ignorado por git y por Docker (`.dockerignore`), así que no se versiona ni se hornea en la imagen.
 
 En `src/Productos.Cqrs.Api/appsettings.json`:
 
@@ -241,6 +241,7 @@ Los manifiestos están en [`k8s/`](k8s/) y despliegan la API en el namespace `pr
 
 - **`productos-api`**: la API (imagen local `centu909/bootcamp-clt-api:1.0`), con `startup/readiness/liveness` probes apuntando a `GET /health` y la cadena de conexión inyectada por Secret (`ConnectionStrings__BootcampDb`).
 - **PostgreSQL local**: se accede como `host.minikube.internal:5432` (el host visto desde el clúster).
+- **Secret `api-db`**: no está versionado. `deploy.ps1` lo crea/actualiza desde `BOOTCAMP_DB_PASSWORD` (o lo pide por consola) y lo inyecta como variable de entorno `ConnectionStrings__BootcampDb`. Hay una plantilla sin credenciales en [`k8s/secret.example.yaml`](k8s/secret.example.yaml).
 
 > `host.minikube.internal` es la dirección con la que los pods alcanzan la PC anfitriona bajo minikube + Docker Desktop. El tráfico llega a PostgreSQL como `127.0.0.1`, por lo que alcanza con las reglas `host ... 127.0.0.1/32` de `pg_hba.conf`.
 
@@ -250,17 +251,21 @@ Los manifiestos están en [`k8s/`](k8s/) y despliegan la API en el namespace `pr
 - Docker Desktop en ejecución (para construir/cargar la imagen).
 - **PostgreSQL local** escuchando en `localhost:5432`, con la base `bootcamp_db`, el usuario `bootcamp_user` y la tabla `public.products` (esquema de la sección [Requisitos previos](#requisitos-previos-y-base-de-datos)).
 
-Si tu PostgreSQL local usa otro usuario, contraseña o base, ajustá el Secret en [`k8s/api.yaml`](k8s/api.yaml).
+Si tu PostgreSQL local usa otro usuario, contraseña o base, pasá `-DbUser`, `-DbName`, `-DbPort` o `-DbHost` a `deploy.ps1` y definí `BOOTCAMP_DB_PASSWORD` con la contraseña. El Secret `api-db` ya no vive en `k8s/api.yaml`.
 
 ### Desplegar
 
+Definí la contraseña en una variable de entorno (no queda en el repo ni en la imagen):
+
 ```powershell
+$env:BOOTCAMP_DB_PASSWORD = 'TU_PASSWORD'
 ./k8s/deploy.ps1
 ```
 
-El script verifica que haya un PostgreSQL escuchando en `localhost:5432`, hace `docker build`, carga la imagen en el nodo de minikube y aplica `kubectl apply -k k8s`. Si ya construiste la imagen, podés saltar el build:
+Si `BOOTCAMP_DB_PASSWORD` no está definida, el script la pide por consola sin mostrarla. El script verifica que haya un PostgreSQL escuchando en `localhost:5432`, hace `docker build`, carga la imagen en el nodo de minikube, asegura el namespace, crea/actualiza el Secret `api-db` y aplica `kubectl apply -k k8s`. Si ya construiste la imagen, podés saltar el build:
 
 ```powershell
+$env:BOOTCAMP_DB_PASSWORD = 'TU_PASSWORD'
 ./k8s/deploy.ps1 -SkipBuild
 ```
 
@@ -269,6 +274,12 @@ Equivalente manual (útil si preferís el CLI de minikube):
 ```bash
 docker build -t centu909/bootcamp-clt-api:1.0 .
 minikube image load centu909/bootcamp-clt-api:1.0   # alternativa a docker save + ctr import
+
+kubectl create namespace productos-cqrs --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n productos-cqrs create secret generic api-db \
+  --from-literal=ConnectionStrings__BootcampDb="Host=host.minikube.internal;Port=5432;Database=bootcamp_db;Username=bootcamp_user;Password=TU_PASSWORD" \
+  --dry-run=client -o yaml | kubectl apply -f -
+
 kubectl apply -k k8s
 ```
 
@@ -298,5 +309,15 @@ kubectl -n productos-cqrs describe pod -l app=productos-api
 
 Para borrar el despliegue: `kubectl delete namespace productos-cqrs`. El PostgreSQL y los datos locales **no se tocan**.
 
-> Los Secrets usan `stringData` en texto plano y credenciales de ejemplo. Para un entorno real usá Sealed Secrets / External Secrets y cambiá `ASPNETCORE_ENVIRONMENT` a `Production`.
+> El Secret `api-db` ya no se versiona: `deploy.ps1` lo crea desde `BOOTCAMP_DB_PASSWORD`. Aun así, para un entorno real usá Sealed Secrets / External Secrets y cambiá `ASPNETCORE_ENVIRONMENT` a `Production`.
+
+### Rotación de credenciales
+
+La contraseña anterior de `bootcamp_user` quedó en el historial de git (commits `8e10a5f`, `c435468`, `c4c2c6e`), por lo que debe considerarse comprometida. Rotala en PostgreSQL:
+
+```sql
+ALTER USER bootcamp_user WITH PASSWORD 'nueva_password';
+```
+
+Después actualizá `BOOTCAMP_DB_PASSWORD` para `deploy.ps1` y tu `appsettings.Development.json` local (o User Secrets) para desarrollo. Si además querés borrarla del historial, usá `git filter-repo` y force-push coordinado con el resto de los clones.
 

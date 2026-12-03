@@ -1,6 +1,12 @@
 **/.classpath
 **/.dockerignore
 **/.env
+# Configuracion local con credenciales: no debe hornearse en la imagen
+**/appsettings.Development.json
+**/appsettings.Local.json
+**/appsettings.*.Local.json
+# Manifiestos de despliegue: no forman parte de la imagen
+**/k8s
 **/.git
 **/.gitignore
 **/.project

@@ -11,6 +11,10 @@ appsettings.Development.json
 appsettings.Local.json
 appsettings.*.Local.json
 
+# Secretos locales de Kubernetes (nunca versionar)
+k8s/secret.yaml
+k8s/secret.local.yaml
+
 # User-specific files
 *.rsuser
 *.suo
