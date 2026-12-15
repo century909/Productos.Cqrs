@@ -16,9 +16,13 @@ configMap:
   name: bootcamp-api-config
   aspnetcoreEnvironment: Development
   aspnetcoreHttpPorts: "8080"
-  loggingDefault: Information
-  loggingMicrosoftAspNetCore: Warning
+  serilogMinimumLevel: Debug      # Debug|Information|Warning|Error|Fatal
+  serilogMicrosoftAspNetCore: Warning
+  serilogEntityFrameworkCore: Warning
+  serilogSystem: Warning
   minimumStock: "1"
+  # Servicio interno de Seq (manifiesto en k8s/seq/, namespace "logging").
+  seqServerUrl: http://seq.logging.svc.cluster.local:5341
 
 # El Deployment siempre referencia este nombre. De forma predeterminada, el
 # Secret se crea fuera de Helm para no versionar credenciales.

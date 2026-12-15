@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Productos.Cqrs.Api.Middleware;
 using Productos.Cqrs.Application.Common;
 using Productos.Cqrs.Domain.Common;
 
@@ -48,8 +49,17 @@ public sealed class GlobalExceptionHandler(IProblemDetailsService problemDetails
             }
         };
 
-        if (problem.Status == StatusCodes.Status500InternalServerError)
-            logger.LogError(exception, "Error no controlado");
+        if (problem.Status >= StatusCodes.Status500InternalServerError)
+        {
+            // Unico lugar donde se registra el stack trace; el middleware agrega la linea resumen del request (Error).
+            logger.LogError(exception, "{ErrorTitle}: {ExceptionType}", problem.Title, exception.GetType().Name);
+        }
+        else
+        {
+            // 4xx: no es un fallo del sistema. El middleware lo registra como Warning con este resumen (sin stack trace).
+            context.Items[RequestLoggingMiddleware.ErrorItemKey] = $"| {problem.Title}: {Resumen(exception, problem)}";
+            logger.LogWarning("Excepcion {ExceptionType} traducida a {StatusCode}", exception.GetType().Name, problem.Status);
+        }
 
         context.Response.StatusCode = problem.Status!.Value;
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
@@ -59,4 +69,10 @@ public sealed class GlobalExceptionHandler(IProblemDetailsService problemDetails
             ProblemDetails = problem
         });
     }
+
+    private static string Resumen(Exception exception, ProblemDetails problem) => exception switch
+    {
+        ValidationException ve => string.Join("; ", ve.Errors.Select(e => $"{e.PropertyName}: {e.ErrorMessage}")),
+        _ => problem.Detail ?? exception.Message
+    };
 }

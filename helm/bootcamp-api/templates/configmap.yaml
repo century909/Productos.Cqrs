@@ -9,6 +9,9 @@ metadata:
 data:
   ASPNETCORE_ENVIRONMENT: {{ .Values.configMap.aspnetcoreEnvironment | quote }}
   ASPNETCORE_HTTP_PORTS: {{ .Values.configMap.aspnetcoreHttpPorts | quote }}
-  Logging__LogLevel__Default: {{ .Values.configMap.loggingDefault | quote }}
-  Logging__LogLevel__Microsoft.AspNetCore: {{ .Values.configMap.loggingMicrosoftAspNetCore | quote }}
+  Serilog__MinimumLevel__Default: {{ .Values.configMap.serilogMinimumLevel | quote }}
+  Serilog__MinimumLevel__Override__Microsoft.AspNetCore: {{ .Values.configMap.serilogMicrosoftAspNetCore | quote }}
+  Serilog__MinimumLevel__Override__Microsoft.EntityFrameworkCore: {{ .Values.configMap.serilogEntityFrameworkCore | quote }}
+  Serilog__MinimumLevel__Override__System: {{ .Values.configMap.serilogSystem | quote }}
+  Seq__ServerUrl: {{ .Values.configMap.seqServerUrl | quote }}
   ProductSettings__MinimumStock: {{ .Values.configMap.minimumStock | quote }}

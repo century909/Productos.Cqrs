@@ -1,13 +1,9 @@
-# El Secret "api-db" NO se versiona en este repo.
-# Lo crea/actualiza k8s/deploy.ps1 a partir de la variable de entorno
-# BOOTCAMP_DB_PASSWORD (o de un prompt seguro si no está definida).
-# Clave esperada por el Deployment: ConnectionStrings__BootcampDb
-# (ASP.NET Core la mapea a ConnectionStrings:BootcampDb).
-
+# Deployment de la API. El Secret "api-db" NO se versiona: ver k8s/README.md.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: productos-api
+  namespace: productos-cqrs
   labels:
     app: productos-api
 spec:
@@ -22,19 +18,37 @@ spec:
     spec:
       containers:
         - name: api
-          # Imagen local cargada en el nodo de minikube (ver k8s/deploy.ps1).
+          # Imagen local cargada en el nodo de minikube (ver k8s/README.md).
           image: centu909/bootcamp-clt-api:1.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8080
           envFrom:
-            # Environment, puertos y niveles de log (ver k8s/configmap.yaml).
+            # Environment, puertos, niveles de Serilog, Seq y stock minimo (ver k8s/configmap.yaml).
             - configMapRef:
                 name: bootcamp-api-config
-            # Cadena de conexión a PostgreSQL (Secret api-db).
+            # Cadena de conexion a PostgreSQL (Secret api-db).
             - secretRef:
                 name: api-db
+          # Downward API: identifica al pod en cada log de Seq (PodName, PodNamespace, NodeName, PodIp).
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
           startupProbe:
             httpGet:
               path: /health
@@ -60,18 +74,3 @@ spec:
               memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: productos-api
-  labels:
-    app: productos-api
-spec:
-  type: ClusterIP
-  selector:
-    app: productos-api
-  ports:
-    - name: http
-      port: 80
-      targetPort: http

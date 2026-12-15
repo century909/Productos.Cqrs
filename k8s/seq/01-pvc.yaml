@@ -1,0 +1,15 @@
+# Volumen persistente: los logs sobreviven a reinicios del pod de Seq (evita la "vaporizacion").
+# Usa la StorageClass por defecto de minikube (standard, provisioner hostpath).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: seq-data
+  namespace: logging
+  labels:
+    app.kubernetes.io/name: seq
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi

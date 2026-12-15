@@ -1,0 +1,36 @@
+# Servicio INTERNO para la ingesta: las APIs envian logs a http://seq.logging.svc.cluster.local:5341
+apiVersion: v1
+kind: Service
+metadata:
+  name: seq
+  namespace: logging
+  labels:
+    app.kubernetes.io/name: seq
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: seq
+  ports:
+    - name: ingest
+      port: 5341
+      targetPort: ingest
+      protocol: TCP
+---
+# Acceso a la UI desde el host (solo entorno local). `minikube service seq-ui -n logging --url`
+apiVersion: v1
+kind: Service
+metadata:
+  name: seq-ui
+  namespace: logging
+  labels:
+    app.kubernetes.io/name: seq
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: seq
+  ports:
+    - name: ui
+      port: 80
+      targetPort: ui
+      nodePort: 30341
+      protocol: TCP
