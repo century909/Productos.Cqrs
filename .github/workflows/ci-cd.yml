@@ -1,0 +1,175 @@
+name: CI-CD Productos.Cqrs
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: Build and publish image
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set image tag
+        id: meta
+        shell: bash
+        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore Productos.Cqrs.sln
+
+      - name: Build
+        run: dotnet build Productos.Cqrs.sln --configuration Release --no-restore
+
+      # No hay proyectos de test en la solucion todavia.
+      # Cuando se agreguen, descomentar:
+      # - name: Test
+      #   run: dotnet test Productos.Cqrs.sln --configuration Release --no-build --verbosity normal
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Validate Helm chart
+        run: |
+          helm lint helm/bootcamp-api
+          helm template productos-cqrs helm/bootcamp-api \
+            --namespace productos-cqrs \
+            --set configMap.name=bootcamp-api-config-cqrs \
+            --set configMap.minimumStock=5 \
+            --set secret.name=api-db \
+            --set secret.create=false > /dev/null
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/bootcamp-clt-api:${{ steps.meta.outputs.tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/bootcamp-clt-api:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  cd:
+    name: Deploy to local Minikube
+    needs: ci
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify Minikube context
+        shell: powershell
+        run: |
+          minikube status
+          if ($LASTEXITCODE -ne 0) { throw 'Minikube no esta en ejecucion.' }
+          kubectl config use-context minikube
+          kubectl cluster-info
+          helm version --short
+
+      - name: Verify prerequisites in the cluster
+        shell: powershell
+        run: |
+          kubectl get namespace productos-cqrs
+          if ($LASTEXITCODE -ne 0) { throw 'Falta el namespace productos-cqrs.' }
+
+          # El Secret api-db se crea fuera de Helm (no se versiona).
+          kubectl -n productos-cqrs get secret api-db
+          if ($LASTEXITCODE -ne 0) { throw 'Falta el Secret api-db en el namespace productos-cqrs.' }
+
+      - name: Deploy Seq
+        shell: powershell
+        run: |
+          kubectl apply -f k8s/seq
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo aplicar k8s/seq.' }
+          kubectl rollout status deployment/seq --namespace logging --timeout=120s
+          if ($LASTEXITCODE -ne 0) { throw 'Seq no quedo disponible.' }
+
+      - name: Deploy API with Helm
+        shell: powershell
+        run: |
+          helm upgrade --install productos-cqrs ./helm/bootcamp-api `
+            --namespace productos-cqrs `
+            --create-namespace `
+            --set image.repository=docker.io/${{ secrets.DOCKERHUB_USERNAME }}/bootcamp-clt-api `
+            --set-string image.tag=${{ needs.ci.outputs.image_tag }} `
+            --set image.pullPolicy=Always `
+            --set configMap.name=bootcamp-api-config-cqrs `
+            --set-string configMap.minimumStock=5 `
+            --set secret.name=api-db `
+            --set secret.create=false `
+            --rollback-on-failure `
+            --timeout 3m
+          if ($LASTEXITCODE -ne 0) { throw 'El release de Helm fallo.' }
+
+      - name: Verify deployment and API
+        shell: powershell
+        run: |
+          $expectedImage = "docker.io/${{ secrets.DOCKERHUB_USERNAME }}/bootcamp-clt-api:${{ needs.ci.outputs.image_tag }}"
+
+          helm status productos-cqrs --namespace productos-cqrs
+          if ($LASTEXITCODE -ne 0) { throw 'El release de Helm no esta disponible.' }
+
+          kubectl rollout status deployment/productos-cqrs --namespace productos-cqrs --timeout=120s
+          if ($LASTEXITCODE -ne 0) { throw 'El Deployment no completo el rollout.' }
+
+          $actualImage = kubectl get deployment productos-cqrs `
+            --namespace productos-cqrs `
+            -o jsonpath="{.spec.template.spec.containers[?(@.name=='api')].image}"
+          if ($actualImage -ne $expectedImage) {
+            throw "Imagen incorrecta. Esperada: $expectedImage. Desplegada: $actualImage"
+          }
+
+          $minimumStock = kubectl get configmap bootcamp-api-config-cqrs `
+            --namespace productos-cqrs `
+            -o jsonpath="{.data.ProductSettings__MinimumStock}"
+          if ($minimumStock -ne '5') {
+            throw "Stock minimo incorrecto. Esperado: 5. Desplegado: $minimumStock"
+          }
+
+          kubectl get pods,services --namespace productos-cqrs
+
+          $smokePod = "productos-api-smoke-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          kubectl run $smokePod `
+            --namespace productos-cqrs `
+            --image=curlimages/curl:8.12.1 `
+            --image-pull-policy=IfNotPresent `
+            --restart=Never `
+            --attach=true `
+            --rm `
+            --command -- `
+            curl --fail --silent --show-error --retry 10 --retry-delay 2 --max-time 10 `
+              http://productos-cqrs/health
+          if ($LASTEXITCODE -ne 0) {
+            throw 'La prueba HTTP de la API fallo.'
+          }
